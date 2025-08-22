@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Smart Lampu Jalan 3D - Live Dashboard</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <!-- Hubungkan CSS eksternal -->
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <iframe
+        src="https://my.spline.design/starterscenecopy-buArJCbyPGG05ga4f9Lg91G0/?embed=true"
+        allowfullscreen
+      ></iframe>
+      <div class="overlay">
+        <div class="data-panel">
+          <div class="info-group">
+            <div class="info-box">
+              <div class="info-title">Intensitas Cahaya</div>
+              <div class="info-value" id="lightValue">--</div>
+            </div>
+            <div class="info-box">
+              <div class="info-title">Kelembapan</div>
+              <div class="info-value" id="humidityValue">-- %</div>
+            </div>
+          </div>
+          <div class="info-group">
+            <div class="info-box">
+              <div class="info-title">Suhu</div>
+              <div class="info-value" id="tempValue">-- °C</div>
+            </div>
+            <div class="info-box">
+              <div class="info-title">Volume Kendaraan</div>
+              <div class="info-value" id="vehicleValue">-- /min</div>
+            </div>
+          </div>
+        </div>
+        <div class="bottom-bar">
+          <div class="relay-group">
+            <div class="relay-indicator off" id="relay1Status">
+              Relay 1: ...
+            </div>
+            <div class="relay-indicator off" id="relay2Status">
+              Relay 2: ...
+            </div>
+          </div>
+          <form class="i2c-form" onsubmit="publishToMqtt(event)">
+            <input
+              type="text"
+              id="i2cText"
+              placeholder="Kirim perintah..."
+              required
+            />
+            <button type="submit">Kirim Perintah</button>
+          </form>
+        </div>
+      </div>
+      <div class="status-bar" id="connectionStatus">Connecting...</div>
+    </div>
+
+    <script>
+      const options = {
+        host: "06bab9d091dfe42dd87cd45d75ddc03dc.s1.eu.hivemq.cloud",
+        port: 8884,
+        protocol: "wss",
+        username: "OYEteam",
+        password: "Ilhamfirman201203",
+      };
+      const BASE_TOPIC = "OYEteam";
+      const brokerUrl = `${options.protocol}://${options.host}:${options.port}/mqtt`;
+      const client = mqtt.connect(brokerUrl, options);
+      const lightValueEl = document.getElementById("lightValue");
+      const humidityValueEl = document.getElementById("humidityValue");
+      const tempValueEl = document.getElementById("tempValue");
+      const vehicleValueEl = document.getElementById("vehicleValue");
+      const relay1StatusEl = document.getElementById("relay1Status");
+      const relay2StatusEl = document.getElementById("relay2Status");
+      const connectionStatusEl = document.getElementById("connectionStatus");
+
+      client.on("connect", () => {
+        connectionStatusEl.textContent = "Status: Connected to OYEteam Broker!";
+        connectionStatusEl.style.backgroundColor = "#28a745";
+
+        const subscribeTopic = `${BASE_TOPIC}/#`;
+        client.subscribe(subscribeTopic, { qos: 1 }, (err) => {
+          if (!err) {
+            console.log(`Successfully subscribed to '${subscribeTopic}'`);
+          }
+        });
+      });
+
+      client.on("error", (err) => {
+        connectionStatusEl.textContent = `Status: Connection Error! Check credentials.`;
+        connectionStatusEl.style.backgroundColor = "#dc3545";
+        console.error("Connection error:", err);
+      });
+
+      client.on("close", () => {
+        connectionStatusEl.textContent = "Status: Disconnected";
+        connectionStatusEl.style.backgroundColor = "#6c757d";
+      });
+
+      client.on("message", (topic, payload) => {
+        const message = payload.toString();
+        console.log(`Received message on topic ${topic}: ${message}`);
+
+        switch (topic) {
+          case `${BASE_TOPIC}/data/light`:
+            lightValueEl.textContent = `${message}`;
+            break;
+          case `${BASE_TOPIC}/data/humidity`:
+            humidityValueEl.textContent = `${message} %`;
+            break;
+          case `${BASE_TOPIC}/data/temperature`:
+            tempValueEl.textContent = `${message} °C`;
+            break;
+          case `${BASE_TOPIC}/data/vehicles`:
+            vehicleValueEl.textContent = `${message} /min`;
+            break;
+          case `${BASE_TOPIC}/status/relay1`:
+            relay1StatusEl.textContent = `Relay 1: ${
+              message === "ON" ? "Aktif" : "Nonaktif"
+            }`;
+            message === "ON"
+              ? relay1StatusEl.classList.remove("off")
+              : relay1StatusEl.classList.add("off");
+            break;
+          case `${BASE_TOPIC}/status/relay2`:
+            relay2StatusEl.textContent = `Relay 2: ${
+              message === "ON" ? "Aktif" : "Nonaktif"
+            }`;
+            message === "ON"
+              ? relay2StatusEl.classList.remove("off")
+              : relay2StatusEl.classList.add("off");
+            break;
+        }
+      });
+
+      function publishToMqtt(event) {
+        event.preventDefault();
+        const text = document.getElementById("i2cText").value;
+        const topic = `${BASE_TOPIC}/command/control`;
+
+        if (client && client.connected) {
+          client.publish(topic, text, (err) => {
+            if (err) {
+              alert("⚠️ Gagal mengirim perintah via MQTT. Periksa koneksi.");
+            } else {
+              alert(`✅ Perintah berhasil dikirim ke topik ${topic}:\n${text}`);
+              document.getElementById("i2cText").value = "";
+            }
+          });
+        } else {
+          alert("🚫 Tidak terhubung ke broker. Tidak dapat mengirim perintah.");
+        }
+      }
+    </script>
+  </body>
+</html>
